@@ -284,7 +284,7 @@ void moonwalk(Pose& p, const Beat& t) {
   const float b = t.b - kRound * floorf(t.b / kRound);
   int i = kStretches - 1;
   while (i > 0 && b < kMoonwalk[i].from) i--;
-  const auto length = [](int k) { return (k + 1 < kStretches ? kMoonwalk[k + 1].from : kRound) - kMoonwalk[k].from; };
+  const auto length = [&](int k) { return (k + 1 < kStretches ? kMoonwalk[k + 1].from : kRound) - kMoonwalk[k].from; };
   const float in = b - kMoonwalk[i].from;
   stretch(p, kMoonwalk[i], in, length(i));
   if (in < kMelt) {
