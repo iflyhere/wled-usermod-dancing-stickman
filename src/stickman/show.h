@@ -73,6 +73,7 @@ private:
   Lights _lights;
   Options _opt;
   Hat _hat = Hat::TopHat;
+  Hat _favourite = Hat::TopHat;
   bool _dressed = false;
   float _flyBefore = 0.0f;
   float _glow = 0.3f;
@@ -80,7 +81,7 @@ private:
   float _nextZ = 0.0f;
   float _sparked[2] = {};
   float _stood[2] = {-100.0f, -100.0f};  ///< where the feet stood in the last picture, -100: in the air
-  float _hue = 0.0f;
+  float _hue = 0.0f;          ///< position in the palette for the streaks, 0..16
   // countdown and party
   float _left = 0.0f;         ///< seconds until zero
   float _party = 0.0f;        ///< seconds of fireworks to come

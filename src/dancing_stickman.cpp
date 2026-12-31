@@ -60,7 +60,8 @@ struct Brain {
   stickman::BeatTracker tracker;
   stickman::Conductor conductor;
   uint8_t heard[16] = {};
-  uint32_t fed = 0;      ///< when the last spectrum came, ms
+  uint32_t fed = 0;      ///< when the tracker got its last spectrum, ms
+  uint32_t changed = 0;  ///< when the last new one came, ms
   uint32_t ticked = 0;   ///< when the clock was read last, ms
   bool ear = false;      ///< AudioReactive is there and switched on
 };
@@ -68,18 +69,28 @@ struct Brain {
 Brain* brain = nullptr;       ///< created when it is needed for the first time
 uint32_t lastPicture = 0;     ///< when the effect was drawn last, ms
 bool seasons = true;          ///< hats for the time of the year, and New Year's Eve
+int calledOff = 0;            ///< the new year somebody did not want to celebrate any longer
 const char* nowDancing = "";
 uint32_t drawMicros = 0;      ///< time for one picture, smoothed
 
-/// What the JSON API asked for. The next picture makes it happen.
-struct Wish {
+/// What the JSON API asked for. The next picture makes it happen, in every segment with a dancer: nobody takes a
+/// wish away, but each of them knows which ones have come true already.
+struct Wishes {
+  enum Kind { Move, Confetti, Party, kKinds };
+  static constexpr uint32_t kPatience = 3000;  ///< ms after which a wish is forgotten when nobody is dancing
+  uint32_t count[kKinds] = {};  ///< so many wishes of this kind up to now
+  uint32_t when[kKinds] = {};   ///< when the last one came, ms
   int move = -1, beats = 0;
-  bool confetti = false;
-  bool party = false;                       ///< countdown and fireworks were set
   float countdown = 0.0f, fireworks = 0.0f;  ///< seconds
   int number = -1;
+
+  void add(Kind kind) {
+    count[kind]++;
+    when[kind] = millis();
+  }
 };
-Wish wish;
+Wishes wishes;
+portMUX_TYPE wishLock = portMUX_INITIALIZER_UNLOCKED;  ///< they come from the task of the web server
 
 bool wakeBrain() {
   if (!brain) {
@@ -92,21 +103,33 @@ bool wakeBrain() {
 /// Hands every new spectrum to the beat tracker. The bands are compared because AudioReactive does not
 /// say when there is a new one.
 void listen() {
+  static const uint8_t kSilence[16] = {};
+  Brain& b = *brain;
   um_data_t* um = nullptr;
-  brain->ear = UsermodManager::getUMData(&um, USERMOD_ID_AUDIOREACTIVE) && um && um->u_size > 2 && um->u_data && um->u_data[0] && um->u_data[2];
-  if (!brain->ear) return;
-  const uint8_t* bands = static_cast<const uint8_t*>(um->u_data[2]);
+  b.ear = UsermodManager::getUMData(&um, USERMOD_ID_AUDIOREACTIVE) && um && um->u_size > 2 && um->u_data && um->u_data[0] && um->u_data[2];
+  const uint8_t* bands = b.ear ? static_cast<const uint8_t*>(um->u_data[2]) : kSilence;
+  const float volume = b.ear ? *static_cast<const float*>(um->u_data[0]) : 0.0f;
   const uint32_t now = millis();
-  if (now - brain->fed < 30 && !memcmp(bands, brain->heard, sizeof(brain->heard))) return;
-  memcpy(brain->heard, bands, sizeof(brain->heard));
-  brain->fed = now;
-  const float volume = *static_cast<const float*>(um->u_data[0]);
-  brain->tracker.feed(brain->heard, volume > 0.0f ? volume : 0.0f, now);
+  if (memcmp(bands, b.heard, sizeof(b.heard))) {
+    memcpy(b.heard, bands, sizeof(b.heard));
+    b.changed = now;
+  } else if (now - b.fed < 30) {
+    return;
+  }
+  b.fed = now;
+  // when somebody stops sending sound over the network, the last spectrum stays there forever
+  const bool stale = now - b.changed > 2000;
+  b.tracker.feed(stale ? kSilence : b.heard, stale || volume < 0.0f ? 0.0f : volume, now);
 }
 
 // --- the effect -------------------------------------------------------------------------------------
 
 struct Scene {
+  static constexpr uint32_t kMade = 0x48415421;
+  uint32_t made = 0;      ///< kMade: this is a scene and not just memory
+  int w = 0, h = 0;       ///< the picture it was made for
+  int greeted = 0;        ///< the year that has been welcomed with fireworks
+  uint32_t done[Wishes::kKinds] = {};  ///< so many wishes have been dealt with
   stickman::Show show;
   stickman::Lights lights;
   Encoder encode;         ///< here and not in Brain: this memory is internal, a lookup in PSRAM takes ages
@@ -123,7 +146,7 @@ void readPalette(Scene& s) {
     raw[i * 3 + 1] = palette.entries[i].g;
     raw[i * 3 + 2] = palette.entries[i].b;
   }
-  if (SEGENV.call > 0 && !memcmp(raw, s.palette, sizeof(raw))) return;
+  if (!memcmp(raw, s.palette, sizeof(raw))) return;
   memcpy(s.palette, raw, sizeof(raw));
   for (int i = 0; i < 16; i++) {
     const Rgb c = stickman::fromPicker(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]);
@@ -139,34 +162,57 @@ inline Rgb picked(uint32_t c) {
   return {fminf(rgb.r + w.r, 1.0f), fminf(rgb.g + w.g, 1.0f), fminf(rgb.b + w.b, 1.0f)};
 }
 
-/// The hat of the season, and what happens at midnight on New Year's Eve.
-stickman::Hat season(stickman::Show& show) {
-  using stickman::Hat;
-  if (!seasons || toki.getTimeSource() == TOKI_TS_NONE) return Hat::TopHat;
-  const int now = month(localTime) * 100 + day(localTime);
-  const uint32_t second = hour(localTime) * 3600 + minute(localTime) * 60 + ::second(localTime);
-  constexpr float kParty = 600.0f;
-  if (now == 1231 && second >= 86400 - 10) {
-    // The second and its milliseconds do not change at quite the same moment. Around that moment, and once
-    // the fireworks have started, the show goes by its own count.
-    const int ms = toki.millisecond();
-    const float left = float(86400 - second) - ms * 0.001f;
-    if (ms > 100 && ms < 900 && (left > 1.0f || show.counting())) show.countdown(left, kParty, year(localTime) + 1);
-  } else if (now == 101 && second < kParty && !show.partying()) {
-    show.party(kParty - second, year(localTime));
+/// The calendar for the show.
+struct Today {
+  static constexpr int kDay = 86400, kCountdown = 10, kFireworks = 600;  ///< seconds
+  bool known;   ///< false until WLED has got the time
+  int year;
+  int date;     ///< month * 100 + day
+  int second;   ///< of the day
+
+  Today()
+      // when WLED itself counts down, localTime is the time that is left and looks like 1970
+      : known(toki.getTimeSource() != TOKI_TS_NONE && ::year(localTime) >= 2021),
+        year(::year(localTime)),
+        date(month(localTime) * 100 + day(localTime)),
+        second(hour(localTime) * 3600 + minute(localTime) * 60 + ::second(localTime)) {}
+
+  /// The year that is welcomed right now, from ten seconds before midnight until ten minutes after it, otherwise 0.
+  int newYear() const {
+    if (known && date == 1231 && second >= kDay - kCountdown) return year + 1;
+    return known && date == 101 && second < kFireworks ? year : 0;
   }
-  if (now == 1231 || now == 101) return Hat::Party;
-  if (now >= 1201 && now <= 1226) return Hat::Santa;
-  if (now >= 1024 && now <= 1031) return Hat::Witch;
-  if (now == 317) return Hat::Bowler;  // the green one
+};
+
+/// The hat of the season, and what happens at midnight on New Year's Eve.
+stickman::Hat season(Scene& s) {
+  using stickman::Hat;
+  const Today today;
+  if (!seasons || !today.known) return Hat::TopHat;
+  const int newYear = today.newYear();
+  if (newYear && newYear != calledOff) {
+    if (today.date == 1231) {
+      // The second and its milliseconds do not change at quite the same moment. Around that moment, and once
+      // the fireworks have started, the show goes by its own count.
+      const int ms = toki.millisecond();
+      const float left = float(Today::kDay - today.second) - ms * 0.001f;
+      if (ms > 100 && ms < 900 && (left > 1.0f || s.show.counting())) s.show.countdown(left, Today::kFireworks, newYear);
+    } else if (s.greeted != newYear) {
+      if (!s.show.partying()) s.show.party(Today::kFireworks - today.second, newYear);
+      s.greeted = newYear;
+    }
+  }
+  if (today.date == 1231 || today.date == 101) return Hat::Party;
+  if (today.date >= 1201 && today.date <= 1226) return Hat::Santa;
+  if (today.date >= 1024 && today.date <= 1031) return Hat::Witch;
+  if (today.date == 317) return Hat::Bowler;  // the green one
   return Hat::TopHat;
 }
 
 void dance() {
   const int w = SEG_W, h = SEG_H;
-  const size_t canvasBytes = stickman::Canvas::bytes(w, h);
-  if (!strip.isMatrix || !SEGMENT.is2D() || w < 8 || h < 8 || !wakeBrain() ||
-      !SEGENV.allocateData(sizeof(Scene) + size_t(w) * sizeof(Rgb) + canvasBytes)) {
+  const size_t bytes = sizeof(Scene) + size_t(w) * sizeof(Rgb) + stickman::Canvas::bytes(w, h);
+  if (!strip.isMatrix || !SEGMENT.is2D() || w < 8 || h < 8 || !wakeBrain() || !SEGENV.allocateData(bytes)) {
     SEGMENT.fill(SEGCOLOR(0));
     return;
   }
@@ -175,8 +221,14 @@ void dance() {
   Rgb* row = reinterpret_cast<Rgb*>(SEGENV.data + sizeof(Scene));
   const stickman::Canvas canvas(row + w, w);
 
-  if (SEGENV.call == 0) {
+  // The first call is not the only time to build the scene: there may have been no memory for it then, and a
+  // segment can get another size without starting its effect again.
+  if (SEGENV.call == 0 || s.made != Scene::kMade || s.w != w || s.h != h) {
+    memset(SEGENV.data, 0, bytes);
     new (&s) Scene();
+    s.made = Scene::kMade;
+    s.w = w;
+    s.h = h;
     s.show.begin(w, h, hw_random());
     s.last = strip.now - 16;
   }
@@ -199,13 +251,21 @@ void dance() {
   o.light = SEGMENT.custom1 * (1.0f / 255.0f);
   o.trails = SEGMENT.custom2 * (1.0f / 255.0f);
   o.hat = SEGMENT.custom3 ? min(int(SEGMENT.custom3) - 1, int(stickman::Hat::Count) - 1) : -1;
-  o.favourite = season(s.show);
+  o.favourite = season(s);
   o.crew = SEGMENT.check1;
   o.floor = SEGMENT.check2;
   o.body = picked(SEGCOLOR(0));
   o.hatColour = picked(SEGCOLOR(1));
   o.shoeColour = picked(SEGCOLOR(2));
-  if (wish.move >= 0) s.show.choreographer().request(wish.move, wish.beats);
+  portENTER_CRITICAL(&wishLock);
+  const Wishes wish = wishes;
+  portEXIT_CRITICAL(&wishLock);
+  const auto asked = [&](Wishes::Kind kind) {
+    if (s.done[kind] == wish.count[kind]) return false;
+    s.done[kind] = wish.count[kind];
+    return millis() - wish.when[kind] < Wishes::kPatience;
+  };
+  if (asked(Wishes::Move)) s.show.choreographer().request(wish.move, wish.beats);
 
   // --- move, in small steps when pictures come slowly ---
   float dt = fminf(float(strip.now - s.last) * 0.001f, 0.12f);
@@ -219,15 +279,15 @@ void dance() {
     s.show.step(m, o, s.lights, dt / parts, canvas);
     m.drop = false;
   }
-  if (wish.confetti) s.show.celebrate();
-  if (wish.party) {
+  if (asked(Wishes::Confetti)) s.show.celebrate();
+  if (asked(Wishes::Party)) {
     if (wish.countdown > 0.0f) {
       s.show.countdown(wish.countdown, wish.fireworks, wish.number);
     } else {
       s.show.party(wish.fireworks, wish.number);
+      if (wish.fireworks <= 0.0f) calledOff = Today().newYear();
     }
   }
-  wish = Wish();
   nowDancing = s.show.choreographer().current().name;
 
   // --- draw ---
@@ -250,12 +310,11 @@ class DancingStickman : public Usermod {
 public:
   void setup() override {
     strip.addEffect(255, &dance, kEffect);  // 255: the next free number
-    if (_background) wakeBrain();
   }
 
   void loop() override {
     // Listening costs about one percent of the time. Knowing the beat before the show starts is worth it.
-    if (!brain || (!_background && millis() - lastPicture > 10000)) return;
+    if (_background ? !wakeBrain() : (!brain || millis() - lastPicture > 10000)) return;
     brain->tracker.setLead(_latency * 0.001f);
     listen();
     if (millis() - lastPicture > 100 && millis() != brain->ticked) {  // nobody watches: keep the clock going
@@ -292,18 +351,29 @@ public:
   void readFromJsonState(JsonObject& root) override {
     JsonObject ask = root[F("stickman")];
     if (ask.isNull()) return;
-    const char* move = ask[F("move")] | static_cast<const char*>(nullptr);
-    if (move) {
-      wish.move = stickman::findMove(move);
-      wish.beats = constrain(ask[F("beats")] | 0, 0, 64);
+    const char* name = ask[F("move")] | static_cast<const char*>(nullptr);
+    const int move = name ? stickman::findMove(name) : -1;
+    const int beats = constrain(ask[F("beats")] | 0, 0, 64);
+    const bool confetti = ask[F("confetti")] | false;
+    const bool party = !ask[F("countdown")].isNull() || !ask[F("fireworks")].isNull();
+    const float countdown = constrain(ask[F("countdown")] | 0.0f, 0.0f, 9999.0f);
+    const float fireworks = constrain(ask[F("fireworks")] | (countdown > 0.0f ? 30.0f : 0.0f), 0.0f, 3600.0f);
+    const int number = min(ask[F("number")] | -1, 9999);
+
+    portENTER_CRITICAL(&wishLock);
+    if (move >= 0) {
+      wishes.move = move;
+      wishes.beats = beats;
+      wishes.add(Wishes::Move);
     }
-    if (ask[F("confetti")] | false) wish.confetti = true;
-    if (!ask[F("countdown")].isNull() || !ask[F("fireworks")].isNull()) {
-      wish.party = true;
-      wish.countdown = constrain(ask[F("countdown")] | 0.0f, 0.0f, 9999.0f);
-      wish.fireworks = constrain(ask[F("fireworks")] | (wish.countdown > 0.0f ? 30.0f : 0.0f), 0.0f, 3600.0f);
-      wish.number = min(ask[F("number")] | -1, 9999);
+    if (confetti) wishes.add(Wishes::Confetti);
+    if (party) {
+      wishes.countdown = countdown;
+      wishes.fireworks = fireworks;
+      wishes.number = number;
+      wishes.add(Wishes::Party);
     }
+    portEXIT_CRITICAL(&wishLock);
   }
 
   void addToConfig(JsonObject& root) override {

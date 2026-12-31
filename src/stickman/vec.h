@@ -96,6 +96,7 @@ struct Rng {
   uint32_t s = 0x9E3779B9u;
 
   uint32_t next() {
+    if (!s) s = 0x9E3779B9u;  // zero would stay zero
     s ^= s << 13;
     s ^= s >> 17;
     s ^= s << 5;

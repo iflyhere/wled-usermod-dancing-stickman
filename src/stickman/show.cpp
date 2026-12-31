@@ -96,7 +96,6 @@ void Show::step(const Music& music, const Options& o, const Lights& lights, floa
   if (partying()) {  // no sleep tonight
     m.playing = true;
     m.energy = most(m.energy, 0.75f);
-    if (_opt.hat < 0 && _hat != Hat::Party) _hat = _opt.favourite = Hat::Party;
   }
   _plan.step(m, o.wildness, dt);
 
@@ -107,9 +106,11 @@ void Show::step(const Music& music, const Options& o, const Lights& lights, floa
   const Pose p = _plan.pose();
   if (o.hat >= 0) {
     _hat = Hat(o.hat);
+  } else if (partying()) {
+    _hat = Hat::Party;
   } else {
-    if (!_dressed) _hat = _opt.favourite;
-    _dressed = true;
+    // the favourite may change on the way: with the calendar, or because the date was not known at first
+    if (!_dressed || (_hat == _favourite && _opt.favourite != _favourite)) _hat = _opt.favourite;
     // a hat that is thrown high enough may come down as another one
     if (p.hatFly >= 0.5f && _flyBefore < 0.5f && _flyBefore > 0.0f) {
       Hat next = _opt.favourite;
@@ -120,6 +121,8 @@ void Show::step(const Music& music, const Options& o, const Lights& lights, floa
     }
   }
   _flyBefore = p.hatFly;
+  _favourite = _opt.favourite;
+  _dressed = true;
 
   const StageLayout& l = _layout;
   _cam[0].cx = l.cx;
@@ -167,6 +170,7 @@ void Show::step(const Music& music, const Options& o, const Lights& lights, floa
     }
   }
   _hue += dt * 0.7f;
+  if (_hue >= 16.0f) _hue -= 16.0f;
   paintStreaks(canvas.streaks, dt);
 }
 

@@ -69,8 +69,8 @@ After flashing there is a new 2D effect called **Dancing Stickman** in the list.
 From 2 to 13: top hat, fedora, bowler, cap, cowboy hat, sombrero (first row), party hat, Santa hat, witch hat, crown,
 Viking helmet, propeller hat (second row).
 
-At 0 he starts with a top hat and may catch another one whenever he throws it. He also knows the calendar: Santa hat in
-December, party hat on New Year's Eve, witch hat in the week before Halloween, green bowler on St Patrick's Day.
+At 0 he starts with a top hat and may catch another one whenever he throws it. He also knows the calendar: Santa hat
+until Boxing Day, party hat on New Year's Eve, witch hat in the week before Halloween, green bowler on St Patrick's Day.
 
 ### Moves
 
@@ -88,7 +88,7 @@ He picks what fits the energy of the music, changes with the bar and does not re
 
 Everything he can do can be asked for with the [JSON API](https://kno.wled.ge/interfaces/json-api/), so it also works
 from presets, buttons and home automation. Send it to `/json/state` while the effect is running, or together with the
-effect:
+effect. Nobody remembers a wish for longer than three seconds.
 
 | Wish | What happens |
 | --- | --- |
@@ -96,12 +96,12 @@ effect:
 | `{"stickman":{"move":"moonwalk","beats":16}}` | A move for 16 beats. Acrobatics are repeated until the time is over. |
 | `{"stickman":{"confetti":true}}` | Confetti! |
 | `{"stickman":{"countdown":10,"fireworks":60,"number":40}}` | Counts down from 10, then a minute of fireworks and a big 40. Happy birthday! |
-| `{"stickman":{"fireworks":0}}` | The party is over. |
+| `{"stickman":{"fireworks":0}}` | The party is over, on New Year's Eve as well. |
 
 What he is doing right now is in `/json/info`, and on the info page of WLED:
 
 ```json
-"stickman": {"move": "charleston", "bpm": 126, "sure": 0.82, "energy": 0.64, "us": 6455}
+"stickman": {"move": "charleston", "bpm": 126, "sure": 0.82, "energy": 0.64, "us": 6700}
 ```
 
 `sure` says how clear the beat is (0 to 1), `us` is the time for one picture in microseconds.
@@ -124,7 +124,7 @@ Measured on an ESP32-S3 at 240 MHz with a 64x64 HUB75 matrix:
 
 | What | How much |
 | --- | --- |
-| One picture | about 6.5 ms alone, 10 to 13 ms with the crew or with fireworks |
+| One picture | 6 to 8 ms alone, 10 to 13 ms with the crew or with fireworks |
 | Flash | 100 KB |
 | RAM | 31 KB while the effect is on (24 KB for 32x32, 41 KB for 128x64) and 8 KB for listening |
 
@@ -154,7 +154,7 @@ are only talking. In a 25 minute recording of a real party playlist he was on th
 Everything about dancing is in [`src/stickman`](src/stickman) and knows nothing about WLED. It runs on any PC with `g++`:
 
 ```sh
-tests/run.sh                        # does he keep the beat, does he move without jerks?
+tests/run.sh                        # does he keep the beat, move without jerks and get along with WLED?
 sim/build.sh film sheet listen      # builds the tools into sim/out/
 
 # film the show without hardware
