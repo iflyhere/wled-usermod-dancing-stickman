@@ -122,7 +122,7 @@ At midnight he counts the last ten seconds of the year and shows ten minutes of 
 
 Measured on an ESP32-S3 at 240 MHz with a 64x64 HUB75 matrix:
 
-| | |
+| What | How much |
 | --- | --- |
 | One picture | about 6.5 ms alone, 10 to 13 ms with the crew or with fireworks |
 | Flash | 100 KB |

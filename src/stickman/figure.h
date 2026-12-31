@@ -38,7 +38,9 @@ struct HatWhere {
 };
 
 struct Dot {
-  float x = 0.0f, y = 0.0f;
+  float x, y;
+  constexpr Dot() : x(0.0f), y(0.0f) {}
+  constexpr Dot(float x_, float y_) : x(x_), y(y_) {}
 };
 
 class Figure {

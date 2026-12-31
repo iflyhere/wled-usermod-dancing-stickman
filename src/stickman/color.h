@@ -7,7 +7,9 @@
 namespace stickman {
 
 struct Rgb {
-  float r = 0.0f, g = 0.0f, b = 0.0f;
+  float r, g, b;
+  constexpr Rgb() : r(0.0f), g(0.0f), b(0.0f) {}
+  constexpr Rgb(float r_, float g_, float b_) : r(r_), g(g_), b(b_) {}
 };
 
 inline Rgb operator+(const Rgb& a, const Rgb& b) { return {a.r + b.r, a.g + b.g, a.b + b.b}; }

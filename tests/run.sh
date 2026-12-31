@@ -3,6 +3,8 @@
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p sim/out
+# WLED 16 compiles usermods as C++11
+g++ -std=gnu++11 -Wall -Wextra -fsyntax-only src/stickman/*.cpp
 g++ -std=c++17 -O2 -Wall -Wextra -pthread -o sim/out/test_beat tests/test_beat.cpp src/stickman/beat_tracker.cpp
 g++ -std=c++17 -O2 -Wall -Wextra -o sim/out/test_motion tests/test_motion.cpp src/stickman/*.cpp
 echo "--- does the clock find the beat?"

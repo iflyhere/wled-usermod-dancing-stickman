@@ -65,7 +65,16 @@ void Dancer::step(const Pose& pose, const Camera& cam, float dt, float energy) {
   }
   _height = height;
 
-  _figure.place(_bones, _pose, look, HatWhere{at, up, pose.hatRot, held, flying ? 0.0f : _hat.hop(), _hat.tilt(), _hat.swing(), _propeller}, cam);
+  HatWhere where;
+  where.at = at;
+  where.up = up;
+  where.rot = pose.hatRot;
+  where.held = held;
+  where.hop = flying ? 0.0f : _hat.hop();
+  where.tilt = _hat.tilt();
+  where.swing = _hat.swing();
+  where.propeller = _propeller;
+  _figure.place(_bones, _pose, look, where, cam);
 }
 
 }  // namespace stickman

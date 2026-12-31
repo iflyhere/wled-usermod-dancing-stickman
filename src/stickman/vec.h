@@ -50,7 +50,9 @@ inline void renew(T& t) {
 }
 
 struct V3 {
-  float x = 0.0f, y = 0.0f, z = 0.0f;
+  float x, y, z;
+  constexpr V3() : x(0.0f), y(0.0f), z(0.0f) {}
+  constexpr V3(float x_, float y_, float z_) : x(x_), y(y_), z(z_) {}
 };
 
 inline V3 operator+(const V3& a, const V3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
