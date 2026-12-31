@@ -93,7 +93,7 @@ effect:
 | Wish | What happens |
 | --- | --- |
 | `{"stickman":{"move":"backflip"}}` | One backflip, on the next beat. |
-| `{"stickman":{"move":"moonwalk","beats":16}}` | A move for 16 beats. |
+| `{"stickman":{"move":"moonwalk","beats":16}}` | A move for 16 beats. Acrobatics are repeated until the time is over. |
 | `{"stickman":{"confetti":true}}` | Confetti! |
 | `{"stickman":{"countdown":10,"fireworks":60,"number":40}}` | Counts down from 10, then a minute of fireworks and a big 40. Happy birthday! |
 | `{"stickman":{"fireworks":0}}` | The party is over. |

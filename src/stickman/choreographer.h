@@ -18,7 +18,8 @@ public:
   /// The crew dances along, but leaves acrobatics to the lead and cheers instead.
   Pose pose(float ahead = 0.0f, bool crew = false);
 
-  /// Dance this move next, from the next beat on. count: how many beats, 0 = its normal length.
+  /// Dance this move next, from the next beat on. count: how many beats, 0 = its normal length. Acrobatics
+  /// are repeated until the time is over.
   void request(int move, int count = 0);
 
   const Move& current() const { return kMoves[_now.move]; }
@@ -33,6 +34,7 @@ private:
     float from = 0.0f;    ///< beat it takes over
     float end = 8.0f;     ///< beat it hands over
     float sec = 0.0f;     ///< seconds since it began
+    bool wished = false;  ///< somebody asked for it: nothing cuts it short
   };
 
   Turn _now, _before;
@@ -45,6 +47,7 @@ private:
   float _drop = -100.0f; ///< beat of the last drop nobody has answered yet
   int _sinceSpecial = 0;
   int _wish = -1, _wishBeats = 0;
+  int _again = 0;        ///< how many more times to do the trick somebody asked for
   uint8_t _recent[6] = {255, 255, 255, 255, 255, 255};
   Rng _rng;
 

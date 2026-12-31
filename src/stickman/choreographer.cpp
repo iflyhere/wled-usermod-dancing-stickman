@@ -54,6 +54,8 @@ void Choreographer::change(int move, float at, float start, float beats) {
   _now.start = start;
   _now.end = at + beats;
   _now.sec = 0.0f;
+  _now.wished = false;
+  _again = 0;
   _blendFrom = _beat;
   _blending = true;
   for (int crew = 0; crew < 2; crew++) _way[crew] = Way(this->at(_before, _beat, crew), this->at(_now, _beat, crew));
@@ -96,7 +98,8 @@ void Choreographer::step(const Music& m, float wildness, float dt) {
   if (_blending) return;
 
   const uint8_t flags = kMoves[_now.move].flags;
-  const bool resting = flags & kIdle, busy = (flags & kSpecial) && _beat < _now.end;
+  const bool resting = flags & kIdle;
+  const bool busy = ((flags & kSpecial) || _now.wished) && _beat < _now.end;  // must not be interrupted
   const float next = ceilf(_beat + kBlend * 0.7f);  // first beat that leaves enough time for the way there
   // steps are counted from the start of a bar, so that claps meet the snare
   const float bar = 4.0f * floorf((next - m.one) * 0.25f) + m.one;
@@ -105,8 +108,19 @@ void Choreographer::step(const Music& m, float wildness, float dt) {
     const Move& w = kMoves[_wish];
     const bool once = w.flags & kSpecial;
     const float beats = _wishBeats ? float(_wishBeats) : (once ? float(w.beats) : most(8.0f, float(w.beats)));
-    change(_wish, next, once ? next : bar, beats);
+    change(_wish, next, once ? next : bar, once ? float(w.beats) : beats);
+    _now.wished = true;
+    if (once) _again = int(beats / w.beats - 0.5f);
     _wish = -1;
+    return;
+  }
+  if (_again > 0) {
+    if (_beat < _now.end - kBlend) return;
+    const int left = _again - 1;
+    const float at = most(_now.end, next);
+    change(_now.move, at, at, float(kMoves[_now.move].beats));
+    _now.wished = true;
+    _again = left;
     return;
   }
 
@@ -127,7 +141,7 @@ void Choreographer::step(const Music& m, float wildness, float dt) {
     return;
   }
 
-  if (resting) {  // the music is back
+  if (resting && !busy) {  // the music is back
     change(pick(least(energy, 0.45f), false), next, bar, 8.0f);
     return;
   }

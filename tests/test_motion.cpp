@@ -1,5 +1,5 @@
 // Checks that nobody dislocates a joint: every move has to be smooth, has to repeat without a jerk, and
-// changes between moves have to be smooth as well.
+// changes between moves have to be smooth as well. Wishes have to come true.
 //   test_motion          all checks, exit code 1 if one fails
 //   test_motion <move>   prints where a move jumps
 #include <cstdio>
@@ -164,6 +164,34 @@ void party(bool talk) {
   printf("%-14s fastest %5.2f (%s, %s, %.2f s)  jerks %d  %s\n", "48 min party", double(worst), Joints::name(joint), move, double(when), jerks, ok ? "ok" : "FAILED");
 }
 
+/// A move somebody asked for has to last as long as asked for, whatever the music does.
+void wishes() {
+  for (const char* name : {"air guitar", "backflip", "sleep"}) {
+    for (int silent = 0; silent < 2; silent++) {
+      const int move = findMove(name);
+      Choreographer c;
+      c.reset(3);
+      Music m;
+      m.playing = !silent;
+      m.energy = 0.9f;
+      float from = -1.0f, to = -1.0f;
+      for (int i = 0; m.beat < 60.0f; i++) {
+        m.beat += 1.0f / 30.0f;
+        m.drop = !silent && i % 100 == 0;
+        if (i == 400) c.request(move, 16);
+        c.step(m, 0.7f, 1.0f / 60.0f);
+        if (i < 400 || &c.current() != &kMoves[move] || (to >= 0.0f && m.beat > to + 0.1f)) continue;
+        if (from < 0.0f) from = m.beat;
+        to = m.beat;
+      }
+      const float beats = to - from;
+      const bool ok = beats > 14.0f && (beats < 22.0f || (silent && kMoves[move].flags & kIdle));
+      if (!ok) failed++;
+      printf("%-14s asked for 16 beats %s: %.1f  %s\n", name, silent ? "in silence" : "with drops", double(beats), ok ? "ok" : "FAILED");
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -172,6 +200,7 @@ int main(int argc, char** argv) {
     check(kMoves[i], argc > 1);
   }
   if (argc < 2 || !strcmp(argv[1], "party")) party(argc > 1);
+  if (argc < 2) wishes();
   if (failed) printf("%d failed\n", failed);
   return failed ? 1 : 0;
 }
