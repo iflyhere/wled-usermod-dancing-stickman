@@ -34,6 +34,22 @@ int split(int value, int* digits) {
   return n;
 }
 
+constexpr float kEdge = 1.5f;  ///< a dark edge keeps the number apart from what is behind
+
+/// Paints n pixels of a digit. d2: how far they are from its line, squared.
+/// Kept out of paintRow() because the compiler of WLED 16 crashes on the two together.
+__attribute__((noinline)) void ink(Rgb* px, const float* d2, int n, float radius, float light, const Rgb& colour) {
+  const float reach = radius + 0.5f + kEdge;
+  const Rgb core = lerp(colour, Rgb{1.0f, 1.0f, 1.0f}, 0.45f);
+  for (int x = 0; x < n; x++) {
+    if (d2[x] >= reach * reach) continue;
+    const float d = sqrtf(d2[x]);
+    const float cover = sat(radius + 0.5f - d) * light;
+    px[x] = px[x] * (1.0f - 0.8f * light * sat((reach - d) / kEdge));
+    px[x] = px[x] + lerp(colour, core, sat(1.0f - d / radius)) * cover;
+  }
+}
+
 }  // namespace
 
 float Number::width(int value) {
@@ -66,25 +82,15 @@ void Number::paintRow(int y, Rgb* row, int w, const Rgb* colours) const {
   const float py = float(y);
   if (_light <= 0.01f || py < _top || py > _bottom) return;
   constexpr int kWidest = 48;
-  constexpr float kEdge = 1.5f;  // a dark edge keeps the number apart from what is behind
-  const float reach = _radius + 0.5f + kEdge;
   float d2[kWidest];
   for (int i = 0; i < _count; i++) {
     const Digit& digit = _digit[i];
     int from, to;
-    if (!span(digit.pieces, digit.n, py, reach, w, from, to)) continue;
-    const Rgb core = lerp(colours[i], Rgb{1.0f, 1.0f, 1.0f}, 0.45f);
+    if (!span(digit.pieces, digit.n, py, _radius + 0.5f + kEdge, w, from, to)) continue;
     for (int a = from; a <= to; a += kWidest) {
       const int b = least(to, a + kWidest - 1);
       distances(digit.pieces, digit.n, py, a, b, d2);
-      for (int x = a; x <= b; x++) {
-        if (d2[x - a] >= reach * reach) continue;
-        const float d = sqrtf(d2[x - a]);
-        const float cover = sat(_radius + 0.5f - d) * _light;
-        Rgb& px = row[x];
-        px = px * (1.0f - 0.8f * _light * sat((reach - d) / kEdge));
-        px = px + lerp(colours[i], core, sat(1.0f - d / _radius)) * cover;
-      }
+      ink(row + a, d2, b - a + 1, _radius, _light, colours[i]);
     }
   }
 }
