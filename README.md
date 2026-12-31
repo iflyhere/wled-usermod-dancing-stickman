@@ -124,7 +124,7 @@ Measured on an ESP32-S3 at 240 MHz with a 64x64 HUB75 matrix:
 
 | What | How much |
 | --- | --- |
-| One picture | 6 to 8 ms alone, 10 to 13 ms with the crew or with fireworks |
+| One picture | 6 to 8 ms alone, 10 to 13 ms with the crew or with fireworks, 15 ms with both |
 | Flash | 100 KB |
 | RAM | 31 KB while the effect is on (24 KB for 32x32, 41 KB for 128x64) and 8 KB for listening |
 
@@ -145,9 +145,14 @@ AudioReactive delivers 16 frequency bands, about 43 times per second. From these
 
 The clock runs ahead of the music by the latency, so arms arrive at their pose when the drum sounds and not after it.
 
+He can only follow what gets through the noise gate of AudioReactive. When the music is faint, for example because it plays
+in the next room, the gate opens for the loudest notes only and he often has to guess. Then lower *Squelch* on the page
+*Config > Usermods*, below *AudioReactive*, as far as the room allows: with music off, the info page should still say
+"quiet". The panel he was made for runs with 3 instead of the default 10.
+
 The tests play 21 invented songs, from ballad to drum and bass, through a simulated room and microphone, each of them also
 with other tempos, melodies and loudness: he keeps the beat in 96 % of 168 variations. He also has to stay calm when people
-are only talking. In a 25 minute recording of a real party playlist he was on the right beat 92 % of the time.
+are only talking. In a 25 minute recording of a real party playlist he followed the right tempo 92 % of the time.
 
 ## Development
 
