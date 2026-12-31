@@ -1,0 +1,17 @@
+{
+  "name": "wled-usermod-dancing-stickman",
+  "version": "1.0.0",
+  "description": "A stick figure with a hat that dances to the beat of the music on LED matrices",
+  "keywords": "wled,usermod,effects,2d,matrix,hub75,audioreactive,dance",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/iflyhere/wled-usermod-dancing-stickman.git"
+  },
+  "license": "MIT",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "build": {
+    "libArchive": false,
+    "flags": ["-O2", "-ffast-math"]
+  }
+}

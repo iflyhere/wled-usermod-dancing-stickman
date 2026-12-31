@@ -1,0 +1,64 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dance:
+    name: Beat and motion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: tests/run.sh
+      - run: sim/build.sh film sheet listen
+
+  firmware:
+    name: WLED ${{ matrix.wled }}, ${{ matrix.board }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { wled: v16.0.0, board: esp32dev }
+          - { wled: v16.1.0, board: esp32s3dev_8MB_opi }
+          - { wled: main, board: waveshare_esp32s3_32MB_hub75 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: usermod
+      - uses: actions/checkout@v7
+        with:
+          repository: wled/WLED
+          ref: ${{ matrix.wled }}
+          path: wled
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: wled/.nvmrc
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build
+        working-directory: wled
+        env:
+          BOARD: ${{ matrix.board }}
+          # the way the README describes; the changes of a pull request are only here on disk
+          USERMOD: ${{ github.event_name == 'pull_request'
+            && format('wled-usermod-dancing-stickman = symlink://{0}/usermod', github.workspace)
+            || format('https://github.com/{0}.git#{1}', github.repository, github.sha) }}
+        run: |
+          pip install -r requirements.txt
+          npm ci
+          cat > platformio_override.ini <<EOF
+          [env:stickman]
+          extends = env:$BOARD
+          custom_usermods =
+            \${env:$BOARD.custom_usermods}
+            $USERMOD
+          EOF
+          pio run -e stickman
